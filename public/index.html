@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f8fbf7">
+  <meta name="theme-color" content="#fafaf6">
   <title>Tripod Trip · 游记工作台</title>
   <link rel="stylesheet" href="/editor.css">
   <script type="module" src="/editor.js"></script>
@@ -26,76 +26,152 @@
 
   <div class="workspace">
     <aside id="sidebar" aria-label="游记和章节">
-      <div class="sidebar-section">
-        <div class="sidebar-heading">
-          <h2>我的游记</h2>
-          <button id="new-journal" class="button compact" type="button" title="新建游记" disabled>新建</button>
-        </div>
-        <select id="journal-list" aria-label="切换游记" disabled></select>
+      <div class="sidebar-body">
+        <section class="sidebar-section">
+          <div class="sidebar-heading">
+            <h2>我的游记</h2>
+            <button id="new-journal" class="button compact" type="button" title="新建游记" disabled>新建</button>
+          </div>
+          <ul id="journal-list" class="journal-list" role="listbox" aria-label="切换游记"></ul>
+        </section>
+
+        <nav class="sidebar-section chapters-nav" aria-labelledby="chapters-label" hidden>
+          <div class="sidebar-heading">
+            <h2 id="chapters-label">章节目录</h2>
+            <span id="chapter-count" class="sidebar-count"></span>
+          </div>
+          <ol id="chapter-list"></ol>
+          <p id="outline-empty" class="outline-empty" hidden>使用 H2 二级标题划分章节，目录会自动同步。</p>
+          <button id="new-chapter" class="button add-chapter" type="button">添加章节</button>
+        </nav>
       </div>
-      <nav class="sidebar-section chapters-nav" aria-labelledby="chapters-label" hidden>
-        <div class="sidebar-heading">
-          <h2 id="chapters-label">章节目录</h2>
-        </div>
-        <ol id="chapter-list"></ol>
-        <p id="outline-empty" class="outline-empty" hidden>二级标题会出现在这里。</p>
-        <button id="new-chapter" class="button add-chapter" type="button">添加章节</button>
-      </nav>
-      <a class="photo-credits" href="/photos/credits.txt" target="_blank" rel="noopener">示例照片署名</a>
+      <div class="sidebar-footer">
+        <a class="photo-credits" href="/photos/credits.txt" target="_blank" rel="noopener">示例照片署名</a>
+      </div>
     </aside>
 
     <main id="main">
-      <div id="feedback" class="page-width feedback" role="status" hidden></div>
+      <div id="feedback" class="page-width feedback" role="status" hidden>
+        <div id="feedback-content" class="feedback-content"></div>
+        <div id="feedback-progress" class="feedback-progress" hidden><span id="feedback-progress-bar"></span></div>
+        <button id="feedback-close" class="feedback-close" type="button" aria-label="关闭提示"></button>
+      </div>
+
       <div id="welcome" class="page-width welcome">
         <h1 id="welcome-title">正在打开工作台</h1>
         <p id="welcome-detail">正在读取你的游记。</p>
-        <button id="welcome-new" class="button primary" type="button" hidden>新建游记</button>
-        <button id="reload" class="button secondary" type="button" hidden>重新载入</button>
+        <div class="welcome-actions">
+          <button id="welcome-new" class="button primary" type="button" hidden>新建游记</button>
+          <button id="reload" class="button secondary" type="button" hidden>重新载入</button>
+        </div>
       </div>
+
       <div id="editor" class="page-width" hidden>
-        <div class="story-header">
-          <textarea class="title-field" id="title" aria-label="游记标题" rows="1" placeholder="未命名游记"></textarea>
-          <details id="story-details" class="story-details">
-            <summary>游记信息与封面</summary>
+        <header class="story-header">
+          <textarea class="title-field" id="title" aria-label="游记标题" rows="1" placeholder="输入游记标题…"></textarea>
+          <div class="meta-bar">
+            <button id="toggle-meta" class="meta-summary" type="button" aria-expanded="false" aria-controls="meta-panel">
+              <span id="meta-thumb" class="meta-thumb" hidden></span>
+              <span id="meta-summary-text" class="meta-summary-text">添加封面、地点与日期</span>
+              <span id="meta-toggle-label" class="meta-toggle-label">展开</span>
+            </button>
+          </div>
+          <div id="meta-panel" class="meta-panel" hidden>
             <div class="details-content">
               <div class="metadata">
-                <label>地点<input id="place" type="text" placeholder="添加地点"></label>
+                <label>地点<input id="place" type="text" placeholder="例如：新西兰 · 南岛"></label>
                 <label>日期<input id="date" type="date"></label>
-                <label class="intro-label">引言<textarea class="intro-field" id="intro" rows="2" placeholder="写下这趟旅程的引言…"></textarea></label>
+                <label class="intro-label">引言<textarea class="intro-field" id="intro" rows="2" placeholder="用一两句话概括这趟旅程的氛围或路线…"></textarea></label>
               </div>
-              <section class="cover" aria-label="封面">
-                <div id="cover-media"></div>
+              <section id="cover-dropzone" class="cover" aria-label="封面">
+                <div id="cover-media" class="cover-media"></div>
+                <div id="cover-empty" class="cover-empty">
+                  <span class="cover-empty-icon" aria-hidden="true"></span>
+                  <span>点击或拖拽横向照片作为封面</span>
+                </div>
                 <div class="cover-actions">
-                  <button id="remove-cover" class="button cover-button" type="button" hidden>移除封面</button>
+                  <button id="remove-cover" class="button cover-button" type="button" hidden>移除</button>
                   <button id="pick-cover" class="button cover-button" type="button">添加封面</button>
                 </div>
               </section>
             </div>
-          </details>
-        </div>
-        <section class="writing-pane" aria-labelledby="markdown-label">
-          <div class="writing-heading">
-            <h1 id="markdown-label">游记正文</h1>
-            <button id="toggle-source" class="button source-button" type="button" aria-controls="markdown live-editor" aria-pressed="false">Markdown 源码</button>
           </div>
-          <div class="writing-toolbar" role="group" aria-label="Markdown 格式">
+        </header>
+
+        <section id="writing-pane" class="writing-pane" aria-label="游记正文">
+          <div class="writing-toolbar" role="toolbar" aria-label="排版工具栏">
             <div class="format-actions">
-              <button id="format-heading" class="button format-button" type="button" title="二级标题" aria-label="二级标题"><strong>H2</strong></button>
-              <button id="format-bold" class="button format-button" type="button" title="粗体（Ctrl/⌘ + B）" aria-keyshortcuts="Control+b Meta+b" aria-label="粗体"><strong>B</strong></button>
-              <button id="format-italic" class="button format-button" type="button" title="斜体（Ctrl/⌘ + I）" aria-keyshortcuts="Control+i Meta+i" aria-label="斜体"><em>I</em></button>
-              <button id="format-link" class="button format-button" type="button" title="链接（Ctrl/⌘ + K）" aria-keyshortcuts="Control+k Meta+k" aria-label="链接"></button>
-              <button id="format-list" class="button format-button" type="button" title="无序列表" aria-label="无序列表"></button>
-              <button id="pick-images" class="button format-button" type="button" title="选取图片或直接粘贴">插入图片</button>
-              <button id="format-caption" class="button format-button" type="button" title="先选中正文中的照片" disabled>图注</button>
+              <div class="tool-group">
+                <button id="format-undo" class="button format-button" type="button" title="撤销（⌘Z）" aria-label="撤销" disabled></button>
+                <button id="format-redo" class="button format-button" type="button" title="重做（⌘⇧Z）" aria-label="重做" disabled></button>
+              </div>
+              <span class="tool-sep" aria-hidden="true"></span>
+              <div class="tool-group">
+                <button id="format-heading" class="button format-button" type="button" title="二级标题（章节）" aria-label="二级标题" aria-pressed="false"><strong>H2</strong></button>
+                <button id="format-heading3" class="button format-button" type="button" title="三级标题" aria-label="三级标题" aria-pressed="false"><strong>H3</strong></button>
+              </div>
+              <span class="tool-sep" aria-hidden="true"></span>
+              <div class="tool-group">
+                <button id="format-bold" class="button format-button" type="button" title="粗体（⌘B）" aria-keyshortcuts="Control+b Meta+b" aria-label="粗体" aria-pressed="false"><strong>B</strong></button>
+                <button id="format-italic" class="button format-button" type="button" title="斜体（⌘I）" aria-keyshortcuts="Control+i Meta+i" aria-label="斜体" aria-pressed="false"><em>I</em></button>
+                <button id="format-blockquote" class="button format-button" type="button" title="引用" aria-label="引用" aria-pressed="false"></button>
+                <button id="format-link" class="button format-button" type="button" title="链接（⌘K）" aria-keyshortcuts="Control+k Meta+k" aria-label="链接" aria-pressed="false"></button>
+              </div>
+              <span class="tool-sep" aria-hidden="true"></span>
+              <div class="tool-group">
+                <button id="format-list" class="button format-button" type="button" title="无序列表" aria-label="无序列表" aria-pressed="false"></button>
+                <button id="format-orderedList" class="button format-button" type="button" title="有序列表" aria-label="有序列表" aria-pressed="false"></button>
+                <button id="format-hr" class="button format-button" type="button" title="分隔线" aria-label="分隔线"></button>
+              </div>
+              <span class="tool-sep" aria-hidden="true"></span>
+              <div class="tool-group">
+                <button id="pick-images" class="button format-button insert-photo-btn" type="button" title="选取图片，或直接粘贴/拖拽到正文">插入图片</button>
+                <button id="pick-album" class="button format-button insert-album-btn" type="button" title="选取多张照片生成可左右滑动的相册">插入相册</button>
+                <button id="format-caption" class="button format-button" type="button" title="选中照片后编辑图注" hidden>图注</button>
+              </div>
+            </div>
+            <div class="toolbar-right">
+              <button id="toggle-source" class="button source-button" type="button" aria-controls="markdown live-editor" aria-pressed="false">源码</button>
             </div>
           </div>
-          <div id="live-editor" aria-label="游记正文"></div>
-          <textarea id="markdown" hidden aria-labelledby="markdown-label" aria-describedby="markdown-hint" spellcheck="false" placeholder="## 第一章&#10;&#10;写下旅途中的见闻…"></textarea>
-          <div class="writing-footer" id="markdown-hint">在正文中直接写作、排版和粘贴图片。</div>
+
+          <form id="link-popover" class="link-popover" hidden>
+            <div class="link-popover-fields">
+              <label class="link-field">
+                <span>链接地址</span>
+                <input id="link-url" type="url" placeholder="https://example.com" autocomplete="off">
+              </label>
+              <label class="link-field">
+                <span>显示文字</span>
+                <input id="link-text" type="text" placeholder="留空则使用链接地址" autocomplete="off">
+              </label>
+            </div>
+            <div class="link-popover-actions">
+              <button id="link-remove" class="button quiet" type="button" hidden>移除链接</button>
+              <div class="link-popover-right">
+                <button id="link-cancel" class="button secondary compact-btn" type="button">取消</button>
+                <button id="link-apply" class="button primary compact-btn" type="submit">应用</button>
+              </div>
+            </div>
+          </form>
+
+          <div class="editor-canvas">
+            <div id="drop-overlay" class="drop-overlay" aria-hidden="true">
+              <span>松开鼠标以插入照片</span>
+            </div>
+            <div id="live-editor" aria-label="游记正文"></div>
+            <textarea id="markdown" hidden aria-label="Markdown 源码" aria-describedby="markdown-hint" spellcheck="false" placeholder="## 第一章&#10;&#10;写下旅途中的见闻…"></textarea>
+          </div>
+
+          <div class="writing-footer">
+            <span id="doc-stats" class="doc-stats">0 字 · 0 张照片</span>
+            <span id="markdown-hint" class="markdown-hint">支持直接粘贴或拖拽照片 · ⌘S 快速保存</span>
+          </div>
         </section>
       </div>
       <input id="file-picker" type="file" accept="image/*" hidden>
     </main>
   </div>
+  <div id="nav-backdrop" class="nav-backdrop" hidden></div>
 </body>
 </html>

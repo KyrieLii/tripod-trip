@@ -1,11 +1,21 @@
 const $ = (id) => document.getElementById(id);
+
 const icons = {
   plus: "M12 5v14M5 12h14",
   eye: "M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6ZM12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z",
   publish: "M12 16V4m-5 5 5-5 5 5M5 15v5h14v-5",
   image: "M3 4h18v16H3zM3 16l5-5 4 4 4-5 5 6M8 8h.01",
+  album: "M4 6h12v13H4zM8 3h12v13M4 15l4-4 3 3 2-2 3 3",
   link: "M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2m2 6a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2",
   list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
+  orderedList: "M10 6h10M10 12h10M10 18h10M4 6h1v4M4 10h2M4 15.5a1.5 1.5 0 0 1 2.5 1L4 19h2.5",
+  quote: "M5 7h5v5H7a3 3 0 0 1-2-2.8V7Zm9 0h5v5h-3a3 3 0 0 1-2-2.8V7ZM8 12v3a2 2 0 0 1-2 2M17 12v3a2 2 0 0 1-2 2",
+  hr: "M4 12h16",
+  undo: "M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11",
+  redo: "M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13",
+  close: "M6 6l12 12M18 6 6 18",
+  code: "M8 9l-4 3 4 3M16 9l4 3-4 3M13.5 6l-3 12",
+  copy: "M9 9h10v11H9zM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1",
 };
 
 let journal;
@@ -15,6 +25,7 @@ let liveEditor;
 let liveSnapshot;
 let liveSelection = 0;
 let liveImageSelected = false;
+let liveState = null;
 let sourceMode = false;
 let sourceAtOpen;
 let busy = false;
@@ -22,24 +33,31 @@ let revision = 0;
 let savedRevision = 0;
 let saving;
 let saveTimer;
+let feedbackTimer;
 let insertTarget;
+let pendingLinkRange = null;
+let scrollRaf = 0;
 const selectionKey = "tripod-trip:journal";
 
 function element(tag, className, content) {
   const node = document.createElement(tag);
   if (className) node.className = className;
-  if (content) node.textContent = content;
+  if (content !== undefined) node.textContent = content;
   return node;
 }
 
-function addIcon(node, name) {
+function makeIcon(name) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("aria-hidden", "true");
   const path = document.createElementNS(svg.namespaceURI, "path");
   path.setAttribute("d", icons[name]);
   svg.append(path);
-  node.prepend(svg);
+  return svg;
+}
+
+function addIcon(node, name) {
+  node.prepend(makeIcon(name));
 }
 
 async function request(path, options) {
@@ -56,18 +74,42 @@ function journalPath(suffix = "") {
 }
 
 function status(state, label) {
-  $("save-status").removeAttribute("title");
-  $("save-status").dataset.state = state;
-  $("save-status").textContent = label;
+  const node = $("save-status");
+  node.removeAttribute("title");
+  node.dataset.state = state;
+  node.textContent = label;
   $("retry-save").hidden = state !== "error";
 }
 
-function feedback(message, isError = false) {
-  const output = $("feedback");
-  output.textContent = message;
-  output.hidden = !message;
-  output.dataset.state = isError ? "error" : "notice";
-  return output;
+function hideFeedback() {
+  clearTimeout(feedbackTimer);
+  $("feedback").hidden = true;
+  $("feedback-progress").hidden = true;
+  $("feedback-progress-bar").style.width = "0%";
+}
+
+function feedback(message, { isError = false, autoHide = 0, progress = null } = {}) {
+  clearTimeout(feedbackTimer);
+  const box = $("feedback");
+  const content = $("feedback-content");
+  if (!message) {
+    hideFeedback();
+    return content;
+  }
+  content.replaceChildren(document.createTextNode(message));
+  box.hidden = false;
+  box.dataset.state = isError ? "error" : "notice";
+  const progressWrap = $("feedback-progress");
+  if (typeof progress === "number") {
+    progressWrap.hidden = false;
+    $("feedback-progress-bar").style.width = `${Math.max(4, Math.min(100, Math.round(progress * 100)))}%`;
+  } else {
+    progressWrap.hidden = true;
+  }
+  if (autoHide > 0 && !isError) {
+    feedbackTimer = setTimeout(hideFeedback, autoHide);
+  }
+  return content;
 }
 
 function changed() {
@@ -109,8 +151,8 @@ async function flush() {
 function updateJournalOption() {
   const entry = journals.find(({ id }) => id === journal.id);
   if (entry) entry.title = journal.title;
-  const option = Array.from($("journal-list").options).find(({ value }) => value === journal.id);
-  if (option) option.textContent = journal.title.trim() || "未命名游记";
+  const item = $("journal-list").querySelector(`[data-journal-id="${CSS.escape(journal.id)}"] .journal-item-title`);
+  if (item) item.textContent = journal.title.trim() || "未命名游记";
 }
 
 function setBusy(value, { lockEditor = true } = {}) {
@@ -119,15 +161,21 @@ function setBusy(value, { lockEditor = true } = {}) {
   $("editor").inert = value && lockEditor;
   $("preview").disabled = value || !journal;
   $("publish").disabled = value || !journal;
-  $("journal-list").disabled = value || !journals.length;
   $("new-journal").disabled = value;
   $("welcome-new").disabled = value;
   $("retry-save").disabled = value;
 }
 
+function openNav(open) {
+  const sidebar = $("sidebar");
+  if (open) sidebar.setAttribute("data-open", "");
+  else sidebar.removeAttribute("data-open");
+  $("toggle-nav").setAttribute("aria-expanded", String(open));
+  $("nav-backdrop").hidden = !open;
+}
+
 function closeNav() {
-  $("sidebar").removeAttribute("data-open");
-  $("toggle-nav").setAttribute("aria-expanded", "false");
+  openNav(false);
 }
 
 async function exclusive(action, { lockEditor = true } = {}) {
@@ -136,26 +184,18 @@ async function exclusive(action, { lockEditor = true } = {}) {
   try {
     return await action();
   } catch (error) {
-    feedback(error.message, true);
+    feedback(error.message, { isError: true });
   } finally {
     setBusy(false);
   }
 }
 
 function rememberSelection(key, id) {
-  try {
-    localStorage.setItem(key, id);
-  } catch {
-    // Storage may be unavailable with stricter browser settings.
-  }
+  try { localStorage.setItem(key, id); } catch {}
 }
 
 function rememberedSelection(key) {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
+  try { return localStorage.getItem(key); } catch { return null; }
 }
 
 function resizeField(node) {
@@ -169,20 +209,66 @@ function bindField(node, value, onInput) {
   node.oninput = () => {
     onInput(node.value);
     resizeField(node);
+    renderMetaSummary();
     changed();
   };
 }
 
 function renderJournalOptions() {
-  const select = $("journal-list");
-  select.replaceChildren(...journals.map(({ id, title }) => new Option(title.trim() || "未命名游记", id)));
-  if (journal) select.value = journal.id;
+  const list = $("journal-list");
+  list.replaceChildren(...journals.map(({ id, title }) => {
+    const li = element("li");
+    const btn = element("button", "journal-item-btn");
+    btn.type = "button";
+    btn.setAttribute("role", "option");
+    btn.dataset.journalId = id;
+    const active = journal?.id === id;
+    btn.setAttribute("aria-selected", String(active));
+    btn.append(element("span", "journal-item-title", title.trim() || "未命名游记"));
+    if (active) btn.append(element("span", "journal-item-dot"));
+    btn.addEventListener("click", () => {
+      if (journal?.id !== id) switchJournal(id);
+      else closeNav();
+    });
+    li.append(btn);
+    return li;
+  }));
+}
+
+function renderMetaSummary() {
+  if (!journal) return;
+  const thumb = $("meta-thumb");
+  thumb.replaceChildren();
+  if (journal.cover) {
+    const img = element("img");
+    img.src = journal.cover.small || journal.cover.src;
+    img.alt = "";
+    thumb.append(img);
+    thumb.hidden = false;
+  } else {
+    thumb.hidden = true;
+  }
+  const parts = [];
+  if (journal.place.trim()) parts.push(journal.place.trim());
+  if (journal.date.trim()) parts.push(journal.date.trim());
+  if (journal.cover && !parts.length) parts.push("已设置封面");
+  $("meta-summary-text").textContent = parts.length ? parts.join(" · ") : "添加封面、地点与日期";
+}
+
+function setMetaPanelOpen(open) {
+  $("meta-panel").hidden = !open;
+  $("toggle-meta").setAttribute("aria-expanded", String(open));
+  $("meta-toggle-label").textContent = open ? "收起" : "编辑信息";
+  if (open) resizeField($("intro"));
 }
 
 function renderCover() {
   const photo = journal.cover;
   const media = $("cover-media");
+  const dropzone = $("cover-dropzone");
   media.replaceChildren();
+  dropzone.dataset.hasCover = photo ? "true" : "false";
+  $("cover-empty").hidden = Boolean(photo);
   if (photo) {
     const img = element("img");
     img.id = "cover-image";
@@ -196,9 +282,35 @@ function renderCover() {
   $("remove-cover").hidden = !photo;
   $("pick-cover").textContent = photo ? "更换封面" : "添加封面";
   addIcon($("pick-cover"), "image");
+  renderMetaSummary();
 }
 
 const markdownField = $("markdown");
+
+function computeStats(markdown) {
+  const textOnly = markdown
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, " ")
+    .replace(/\[([^\]]*)\]\([^)]+\)/g, "$1")
+    .replace(/[#>*_`~-]/g, " ");
+  const cjk = (textOnly.match(/[\u4e00-\u9fff\u3400-\u4dbf]/g) || []).length;
+  const latin = (textOnly.match(/[A-Za-z0-9]+/g) || []).length;
+  const words = cjk + latin;
+  const photoMatches = (markdown.match(/!\[[^\]]*\]\(([^)]+)\)/g) || [])
+    .filter((item) => !/emoji-[a-f0-9]+\.png\)/i.test(item));
+  const photos = photoMatches.length;
+  const minutes = Math.max(1, Math.round(words / 360 + photos * 0.08));
+  return { words, photos, chapters: headings.length, minutes };
+}
+
+function renderStats() {
+  if (!journal) return;
+  const { words, photos, chapters, minutes } = computeStats(journal.markdown || "");
+  const parts = [`${words.toLocaleString("zh-CN")} 字`, `${photos} 张照片`];
+  if (chapters) parts.push(`${chapters} 个章节`);
+  if (words > 0 || photos > 0) parts.push(`约 ${minutes} 分钟阅读`);
+  $("doc-stats").textContent = parts.join(" · ");
+}
 
 function readHeadings(markdown) {
   const result = [];
@@ -222,13 +334,24 @@ function readHeadings(markdown) {
   return result;
 }
 
-function updateOutlineSelection() {
-  const position = sourceMode ? markdownField.selectionStart : liveSelection;
-  const index = headings.findLastIndex((heading) => heading.position <= position);
+function highlightOutlineIndex(index) {
   $("chapter-list").querySelectorAll(".chapter-link").forEach((link, linkIndex) => {
     if (index === linkIndex) link.setAttribute("aria-current", "true");
     else link.removeAttribute("aria-current");
   });
+}
+
+function updateOutlineSelection() {
+  const position = sourceMode ? markdownField.selectionStart : liveSelection;
+  const index = headings.findLastIndex((heading) => heading.position <= position);
+  highlightOutlineIndex(index);
+}
+
+function syncOutlineOnScroll() {
+  if (sourceMode || !liveEditor || !headings.length) return;
+  const threshold = 170;
+  const index = liveEditor.activeHeadingIndex(threshold);
+  if (index >= 0) highlightOutlineIndex(index);
 }
 
 function showPosition(position, end = position) {
@@ -274,8 +397,10 @@ function renderOutline() {
       return item;
     }));
   }
+  $("chapter-count").textContent = headings.length ? `${headings.length}` : "";
   $("outline-empty").hidden = headings.length > 0;
   updateOutlineSelection();
+  renderStats();
 }
 
 function syncMarkdown(markdown = markdownField.value) {
@@ -293,23 +418,46 @@ function syncLive() {
   syncMarkdown(markdown);
 }
 
+function updateToolbarState(state) {
+  liveState = state;
+  const active = !sourceMode && state?.active ? state.active : {};
+  for (const key of ["heading", "heading3", "bold", "italic", "blockquote", "link", "list", "orderedList"]) {
+    const btn = $(`format-${key}`);
+    if (btn) btn.setAttribute("aria-pressed", String(Boolean(active[key])));
+  }
+  $("format-undo").disabled = sourceMode || !state?.canUndo;
+  $("format-redo").disabled = sourceMode || !state?.canRedo;
+  const captionBtn = $("format-caption");
+  captionBtn.hidden = sourceMode || !liveImageSelected;
+}
+
 function setSourceMode(value) {
   sourceMode = value;
+  closeLinkPopover(false);
   markdownField.hidden = !value;
   $("live-editor").hidden = value;
-  $("toggle-source").setAttribute("aria-pressed", String(value));
-  updateCaptionButton();
+  const toggleBtn = $("toggle-source");
+  toggleBtn.setAttribute("aria-pressed", String(value));
+  toggleBtn.textContent = value ? "返回排版" : "源码";
+  addIcon(toggleBtn, "code");
+  updateToolbarState(liveState);
   $("markdown-hint").textContent = value
-    ? "用 ## 划分章节，修改图片语法里的文字可编辑图注。"
-    : "在正文中直接写作、排版和粘贴图片。";
+    ? "用 ## 划分章节，修改 ![图注](路径) 编辑说明 · ⌘S 保存"
+    : "支持粘贴或拖拽照片 · 悬停照片可排序或设封面 · ⌘S 保存";
   renderOutline();
 }
 
-function updateCaptionButton() {
-  const button = $("format-caption");
-  button.hidden = sourceMode;
-  button.disabled = !liveImageSelected;
-  button.title = liveImageSelected ? "编辑所选照片的图注" : "先选中正文中的照片";
+function setPhotoAsCover(src) {
+  if (!journal) return;
+  const photo = journal.photos.find((item) => item.src === src);
+  if (!photo) {
+    feedback("当前照片不支持设为封面。", { isError: true });
+    return;
+  }
+  journal.cover = { ...photo };
+  renderCover();
+  changed();
+  feedback("已将该照片设为游记封面。", { autoHide: 2600 });
 }
 
 async function destroyLive() {
@@ -317,6 +465,7 @@ async function destroyLive() {
   liveEditor = undefined;
   liveSelection = 0;
   liveImageSelected = false;
+  liveState = null;
   liveSnapshot = undefined;
   if (previous) await previous.destroy();
   $("live-editor").replaceChildren();
@@ -330,15 +479,18 @@ async function mountLive() {
       markdown: journal.markdown,
       getPhoto: (src) => journal.photos.find((photo) => photo.src === src),
       onChange: syncLive,
-      onSelection: ({ from, image }) => {
-        liveSelection = from;
-        liveImageSelected = image === true;
+      onSelection: (nextState) => {
+        liveSelection = nextState.from;
+        liveImageSelected = nextState.image === true;
         if (!sourceMode) {
           updateOutlineSelection();
-          updateCaptionButton();
+          updateToolbarState(nextState);
         }
       },
       onPasteImages: (files) => importImages(Array.from(files), { journal, live: liveEditor }),
+      onAppendAlbumPhotos: (albumTarget) => pickImages({ live: liveEditor, albumAppend: albumTarget }),
+      onSetCover: setPhotoAsCover,
+      onRequestLink: (state) => openLinkPopover(state),
     });
     // Loading plain Markdown may normalize its serialization. Wait for a real edit before saving.
     liveSnapshot = liveEditor.getMarkdown();
@@ -348,7 +500,7 @@ async function mountLive() {
     markdownField.value = journal.markdown;
     sourceAtOpen = journal.markdown;
     setSourceMode(true);
-    feedback(`无法打开排版编辑器，已切换到 Markdown 源码。 ${error.message}`, true);
+    feedback(`无法打开排版编辑器，已切换到 Markdown 源码。 ${error.message}`, { isError: true });
   }
 }
 
@@ -385,7 +537,7 @@ async function renderJournal(next) {
   renderJournalOptions();
   $("welcome").hidden = true;
   $("editor").hidden = false;
-  $("story-details").open = false;
+  setMetaPanelOpen(false);
   document.querySelector(".chapters-nav").hidden = false;
   for (const key of ["place", "date", "title", "intro"]) {
     bindField($(key), journal[key], (value) => { journal[key] = value; });
@@ -396,8 +548,9 @@ async function renderJournal(next) {
   markdownField.scrollTop = 0;
   renderCover();
   await mountLive();
+  renderStats();
   status("saved", "已保存");
-  window.scrollTo(0, 0);
+  window.scrollTo({ top: 0, behavior: "instant" });
 }
 
 function selection() {
@@ -407,7 +560,6 @@ function selection() {
 function editMarkdown(text, { start, end }, selectStart = text.length, selectEnd = selectStart) {
   markdownField.focus({ preventScroll: true });
   markdownField.setSelectionRange(start, end);
-  // Keep formatting and each completed image batch in the browser's undo history.
   if (!document.execCommand("insertText", false, text)) {
     markdownField.setRangeText(text, start, end, "end");
   }
@@ -456,6 +608,63 @@ function prefixLines(prefix) {
   editMarkdown(text, { start: lineStart, end: stop });
 }
 
+/* Inline Link Popover */
+function openLinkPopover(state) {
+  if (busy || !journal) return;
+  const popover = $("link-popover");
+  const urlInput = $("link-url");
+  const textInput = $("link-text");
+  const removeBtn = $("link-remove");
+
+  if (sourceMode) {
+    pendingLinkRange = selection();
+    const chosen = markdownField.value.slice(pendingLinkRange.start, pendingLinkRange.end);
+    urlInput.value = /^https?:\/\//i.test(chosen) ? chosen : "https://";
+    textInput.value = /^https?:\/\//i.test(chosen) ? "" : chosen;
+    removeBtn.hidden = true;
+  } else {
+    const info = state || liveEditor?.getSelectionState() || {};
+    pendingLinkRange = null;
+    urlInput.value = info.linkHref || "https://";
+    textInput.value = info.selectedText || "";
+    removeBtn.hidden = !info.linkHref;
+  }
+
+  popover.hidden = false;
+  urlInput.focus();
+  urlInput.select();
+}
+
+function closeLinkPopover(restoreFocus = true) {
+  const popover = $("link-popover");
+  if (popover.hidden) return;
+  popover.hidden = true;
+  if (restoreFocus) {
+    if (sourceMode) markdownField.focus({ preventScroll: true });
+    else liveEditor?.focus();
+  }
+}
+
+function submitLinkPopover(event) {
+  event.preventDefault();
+  const href = $("link-url").value.trim();
+  const text = $("link-text").value.trim();
+  if (!href || !/^https?:\/\/[^/]|^mailto:[^@]+@[^@]+|^#|^\/(?!\/)/i.test(href)) {
+    $("link-url").focus();
+    feedback("请输入有效的链接地址（以 https:// 开头）。", { isError: true });
+    return;
+  }
+  closeLinkPopover(false);
+  if (sourceMode) {
+    const range = pendingLinkRange || selection();
+    const label = text || href;
+    editMarkdown(`[${label}](${href})`, range);
+  } else {
+    liveEditor?.format("link", { href, text });
+    syncLive();
+  }
+}
+
 function pickImages(target) {
   if (busy) return;
   insertTarget = { ...target, journal };
@@ -498,20 +707,26 @@ async function uploadPhoto(file) {
 function reportImport(result, firstFailure) {
   if (result.failed) {
     const details = firstFailure?.message ? `（${firstFailure.message}）` : "";
-    feedback(`已导入 ${result.added} 张图片，${result.failed} 张失败${details}。可重新选取失败的图片。`, true);
-  } else {
-    feedback(`已导入 ${result.added} 张图片。`);
+    feedback(`已导入 ${result.added} 张图片，${result.failed} 张失败${details}。可重新选取失败的图片。`, { isError: true });
+  } else if (result.added > 0) {
+    feedback(`已导入 ${result.added} 张图片。`, { autoHide: 3200 });
   }
 }
 
+function makeAlbumId() {
+  return `a${Math.random().toString(36).slice(2, 7)}`;
+}
+
 async function importImages(files, target) {
-  if (!files.length || !target || target.journal !== journal || busy) return;
+  const imageFiles = files.filter((file) => file.type.startsWith("image/"));
+  if (!imageFiles.length || !target || target.journal !== journal || busy) return;
   if (!target.cover && (target.live ? target.live !== liveEditor || sourceMode : !sourceMode)) return;
+  const queue = target.cover ? [imageFiles[0]] : imageFiles;
   const uploaded = await exclusive(async () => {
     const photos = [];
     let firstFailure;
-    for (const [index, file] of files.entries()) {
-      feedback(`正在导入图片 ${index + 1} / ${files.length}`);
+    for (const [index, file] of queue.entries()) {
+      feedback(`正在导入图片 ${index + 1} / ${queue.length}…`, { progress: index / queue.length });
       try {
         photos.push(await uploadPhoto(file));
       } catch (error) {
@@ -531,25 +746,32 @@ async function importImages(files, target) {
     journal.photos.push(...photos);
     if (target.live) {
       try {
-        liveEditor.insertPhotos(photos);
+        if (target.albumAppend) {
+          liveEditor.appendToAlbum(photos, target.albumAppend);
+        } else if (target.album) {
+          liveEditor.insertAlbum(photos, makeAlbumId());
+        } else {
+          liveEditor.insertPhotos(photos);
+        }
         syncLive();
         liveEditor.focus();
       } catch (error) {
         journal.photos.splice(-photos.length);
-        feedback(`无法插入图片。 ${error.message}`, true);
+        feedback(`无法插入图片。 ${error.message}`, { isError: true });
         return;
       }
     } else {
       const { prefix, suffix } = blockSpacing(target.range);
-      const links = photos.map(({ src }) => `![](${src})`).join("\n\n");
+      const albumTag = target.album ? ` "album=${makeAlbumId()}"` : "";
+      const links = photos.map(({ src }) => `![](${src}${albumTag})`).join("\n\n");
       editMarkdown(prefix + links + suffix, target.range);
     }
   }
-  reportImport({ added: photos.length, failed: files.length - photos.length }, firstFailure);
+  reportImport({ added: photos.length, failed: queue.length - photos.length }, firstFailure);
   try {
     await flush();
   } catch {
-    feedback("图片已加入当前草稿。保存失败，请重试保存。", true);
+    feedback("图片已加入当前草稿。保存失败，请重试保存。", { isError: true });
   }
 }
 
@@ -558,11 +780,10 @@ async function switchJournal(id) {
     try {
       await flush();
       const next = await request(`/api/journals/${encodeURIComponent(id)}`);
-      feedback("");
+      hideFeedback();
       await renderJournal(next);
       closeNav();
     } catch (error) {
-      if (journal) $("journal-list").value = journal.id;
       throw new Error(`无法切换游记。 ${error.message}`);
     }
   });
@@ -573,12 +794,15 @@ async function newJournal() {
     await flush();
     const next = await request("/api/journals", { method: "POST" });
     journals.push({ id: next.id, title: next.title });
-    feedback("");
+    hideFeedback();
     await renderJournal(next);
     closeNav();
     return next;
   });
-  if (created) $("title").focus();
+  if (created) {
+    $("title").focus();
+    $("title").select();
+  }
 }
 
 async function preview() {
@@ -596,7 +820,7 @@ async function preview() {
         link.href = journalPath("/preview");
         link.target = "_blank";
         link.rel = "noopener";
-        output.append(" ", link);
+        output.append(link);
       }
     } catch (error) {
       tab?.close();
@@ -607,15 +831,30 @@ async function preview() {
 
 async function publish() {
   await exclusive(async () => {
-    feedback("正在保存并生成展示册…");
+    feedback("正在保存并生成静态展示册…");
     await flush();
     const { url, directory } = await request(journalPath("/publish"), { method: "POST" });
     const output = feedback("发布完成。");
-    const link = element("a", "", "打开本地发布页");
+    const link = element("a", "", "打开已发布展示册");
     link.href = url;
     link.target = "_blank";
     link.rel = "noopener";
-    output.append(" ", link, " ", element("span", "", `部署目录 ${directory}`));
+    const dirLabel = element("span", "", "部署目录：");
+    const dirCode = element("code", "", directory);
+    const copyBtn = element("button", "button compact", "复制目录");
+    copyBtn.type = "button";
+    addIcon(copyBtn, "copy");
+    copyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(directory);
+        copyBtn.textContent = "已复制";
+        setTimeout(() => {
+          copyBtn.textContent = "复制目录";
+          addIcon(copyBtn, "copy");
+        }, 1600);
+      } catch {}
+    });
+    output.append(link, dirLabel, dirCode, copyBtn);
     $("feedback").scrollIntoView({ block: "nearest" });
   });
 }
@@ -648,28 +887,134 @@ async function load() {
   }
 }
 
+/* Wire icons */
 addIcon($("preview"), "eye");
 addIcon($("publish"), "publish");
 addIcon($("new-journal"), "plus");
 addIcon($("new-chapter"), "plus");
+addIcon($("format-undo"), "undo");
+addIcon($("format-redo"), "redo");
+addIcon($("format-blockquote"), "quote");
+addIcon($("format-link"), "link");
+addIcon($("format-list"), "list");
+addIcon($("format-orderedList"), "orderedList");
+addIcon($("format-hr"), "hr");
+addIcon($("pick-images"), "image");
+addIcon($("pick-album"), "album");
+addIcon($("toggle-source"), "code");
+$("feedback-close").append(makeIcon("close"));
+document.querySelector(".cover-empty-icon")?.append(makeIcon("image"));
+
+/* Navigation & Drawer */
 $("toggle-nav").addEventListener("click", () => {
-  const open = $("sidebar").toggleAttribute("data-open");
-  $("toggle-nav").setAttribute("aria-expanded", String(open));
+  openNav(!$("sidebar").hasAttribute("data-open"));
 });
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && $("sidebar").hasAttribute("data-open")) {
-    closeNav();
-    $("toggle-nav").focus();
+$("nav-backdrop").addEventListener("click", closeNav);
+$("feedback-close").addEventListener("click", hideFeedback);
+
+/* Metadata panel */
+$("toggle-meta").addEventListener("click", () => {
+  setMetaPanelOpen($("meta-panel").hidden);
+});
+
+/* Title Enter -> jump directly into editor body */
+$("title").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.isComposing) {
+    event.preventDefault();
+    if (sourceMode) markdownField.focus();
+    else liveEditor?.focusStart();
   }
 });
-document.addEventListener("click", (event) => {
-  if (!$("sidebar").hasAttribute("data-open")) return;
-  if (!$("sidebar").contains(event.target) && !$("toggle-nav").contains(event.target)) closeNav();
+
+/* Cover Dropzone */
+const coverDropzone = $("cover-dropzone");
+coverDropzone.addEventListener("click", (event) => {
+  if (event.target.closest("button") || journal?.cover) return;
+  pickImages({ cover: true });
 });
+let coverDragDepth = 0;
+coverDropzone.addEventListener("dragenter", (event) => {
+  if (!Array.from(event.dataTransfer?.types || []).includes("Files")) return;
+  event.preventDefault();
+  coverDragDepth += 1;
+  coverDropzone.dataset.dragging = "true";
+});
+coverDropzone.addEventListener("dragover", (event) => {
+  if (!Array.from(event.dataTransfer?.types || []).includes("Files")) return;
+  event.preventDefault();
+});
+coverDropzone.addEventListener("dragleave", () => {
+  coverDragDepth = Math.max(0, coverDragDepth - 1);
+  if (!coverDragDepth) delete coverDropzone.dataset.dragging;
+});
+coverDropzone.addEventListener("drop", (event) => {
+  coverDragDepth = 0;
+  delete coverDropzone.dataset.dragging;
+  const files = Array.from(event.dataTransfer?.files || []).filter((f) => f.type.startsWith("image/"));
+  if (!files.length) return;
+  event.preventDefault();
+  importImages(files, { cover: true, journal });
+});
+
+/* Writing Pane Drag & Drop */
+const writingPane = $("writing-pane");
+let paneDragDepth = 0;
+writingPane.addEventListener("dragenter", (event) => {
+  if (!Array.from(event.dataTransfer?.types || []).includes("Files")) return;
+  event.preventDefault();
+  paneDragDepth += 1;
+  writingPane.dataset.dragging = "true";
+});
+writingPane.addEventListener("dragover", (event) => {
+  if (!Array.from(event.dataTransfer?.types || []).includes("Files")) return;
+  event.preventDefault();
+});
+writingPane.addEventListener("dragleave", () => {
+  paneDragDepth = Math.max(0, paneDragDepth - 1);
+  if (!paneDragDepth) delete writingPane.dataset.dragging;
+});
+writingPane.addEventListener("drop", (event) => {
+  paneDragDepth = 0;
+  delete writingPane.dataset.dragging;
+  if (!sourceMode) return; // ProseMirror handles live drop directly with exact cursor position!
+  const files = Array.from(event.dataTransfer?.files || []).filter((f) => f.type.startsWith("image/"));
+  if (!files.length) return;
+  event.preventDefault();
+  importImages(files, { journal, range: selection() });
+});
+
+/* Global shortcuts */
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    if (!$("link-popover").hidden) {
+      closeLinkPopover(true);
+      return;
+    }
+    if ($("sidebar").hasAttribute("data-open")) {
+      closeNav();
+      $("toggle-nav").focus();
+    }
+    return;
+  }
+  if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "s") {
+    event.preventDefault();
+    if (journal && !busy) {
+      if (!sourceMode) syncLive();
+      flush()
+        .then(() => feedback("已保存到本地草稿。", { autoHide: 1800 }))
+        .catch(() => {});
+    }
+  }
+});
+
+/* Keep focus inside editor when clicking formatting buttons */
+document.querySelector(".format-actions")?.addEventListener("mousedown", (event) => {
+  if (event.target.closest("button")) event.preventDefault();
+});
+
 $("new-journal").addEventListener("click", newJournal);
 $("welcome-new").addEventListener("click", newJournal);
 $("reload").addEventListener("click", () => window.location.reload());
-$("journal-list").addEventListener("change", (event) => switchJournal(event.target.value));
 $("new-chapter").addEventListener("click", newChapter);
 $("retry-save").addEventListener("click", () => flush().catch(() => {}));
 $("preview").addEventListener("click", preview);
@@ -687,6 +1032,8 @@ $("file-picker").addEventListener("change", (event) => {
   importImages(Array.from(event.target.files), target);
   event.target.value = "";
 });
+
+/* Source Markdown interactions */
 markdownField.addEventListener("paste", (event) => {
   if (!journal || busy) return;
   const files = Array.from(event.clipboardData?.files || []).filter((file) => file.type.startsWith("image/"));
@@ -701,52 +1048,72 @@ markdownField.addEventListener("keyup", updateOutlineSelection);
 
 const formatBold = () => wrapSelection("**", "**", "粗体");
 const formatItalic = () => wrapSelection("*", "*", "斜体");
-function formatLink() {
-  const range = selection();
-  const label = markdownField.value.slice(range.start, range.end) || "链接文字";
-  const url = "https://";
-  editMarkdown(`[${label}](${url})`, range, label.length + 3, label.length + 3 + url.length);
-}
 const sourceFormats = {
   heading: () => prefixLines("## "),
+  heading3: () => prefixLines("### "),
   bold: formatBold,
   italic: formatItalic,
-  link: formatLink,
+  blockquote: () => prefixLines("> "),
+  link: () => openLinkPopover(),
   list: () => prefixLines("- "),
+  orderedList: () => prefixLines("1. "),
+  hr: () => {
+    const range = selection();
+    const { prefix, suffix } = blockSpacing(range);
+    editMarkdown(`${prefix}---${suffix}`, range);
+  },
 };
 
 function applyFormat(action) {
   if (busy) return;
-  if (sourceMode) sourceFormats[action]?.();
-  else {
+  if (action === "link") {
+    openLinkPopover();
+    return;
+  }
+  if (sourceMode) {
+    sourceFormats[action]?.();
+  } else {
     liveEditor?.format(action);
     syncLive();
   }
 }
 
-for (const action of Object.keys(sourceFormats)) {
-  $(`format-${action}`).addEventListener("click", () => applyFormat(action));
+for (const action of ["undo", "redo", "heading", "heading3", "bold", "italic", "blockquote", "link", "list", "orderedList", "hr"]) {
+  $(`format-${action}`)?.addEventListener("click", () => applyFormat(action));
 }
 $("toggle-source").addEventListener("click", toggleSource);
 $("format-caption").addEventListener("click", () => applyFormat("caption"));
 $("pick-images").addEventListener("click", () => pickImages(sourceMode ? { range: selection() } : { live: liveEditor }));
+$("pick-album").addEventListener("click", () => pickImages(sourceMode ? { range: selection(), album: true } : { live: liveEditor, album: true }));
+
+$("link-popover").addEventListener("submit", submitLinkPopover);
+$("link-cancel").addEventListener("click", () => closeLinkPopover(true));
+$("link-remove").addEventListener("click", () => {
+  closeLinkPopover(false);
+  liveEditor?.format("link", { href: "" });
+  syncLive();
+});
+
 markdownField.addEventListener("keydown", (event) => {
   if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.isComposing) return;
-  const action = { b: formatBold, i: formatItalic, k: formatLink }[event.key.toLowerCase()];
-  if (!action) return;
-  event.preventDefault();
-  action();
+  const key = event.key.toLowerCase();
+  if (key === "b") { event.preventDefault(); formatBold(); }
+  else if (key === "i") { event.preventDefault(); formatItalic(); }
+  else if (key === "k") { event.preventDefault(); openLinkPopover(); }
 });
-addIcon($("format-link"), "link");
-addIcon($("format-list"), "list");
-addIcon($("pick-images"), "image");
 
-$("story-details").addEventListener("toggle", () => {
-  if ($("story-details").open) resizeField($("intro"));
-});
+/* Scroll-sync outline */
+window.addEventListener("scroll", () => {
+  if (scrollRaf) return;
+  scrollRaf = requestAnimationFrame(() => {
+    scrollRaf = 0;
+    syncOutlineOnScroll();
+  });
+}, { passive: true });
+
 window.addEventListener("resize", () => {
   resizeField($("title"));
-  if ($("story-details").open) resizeField($("intro"));
+  if (!$("meta-panel").hidden) resizeField($("intro"));
 });
 window.addEventListener("beforeunload", (event) => {
   syncLive();
