@@ -1,0 +1,6 @@
+.DS_Store
+node_modules/
+data/
+published/
+public/live-editor.js
+public/live-editor.js.LEGAL.txt

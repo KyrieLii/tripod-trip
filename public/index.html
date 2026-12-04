@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8fbf7">
+  <title>Tripod Trip · 游记工作台</title>
+  <link rel="stylesheet" href="/editor.css">
+  <script type="module" src="/editor.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 24 13 10l5 8 3-4 7 10H4Z"/><path d="m10 15 3 3 2-2M23 7v4m-2-2h4"/></svg>
+      <span>Tripod Trip</span>
+      <span class="brand-detail">游记工作台</span>
+    </div>
+    <div class="top-actions">
+      <button id="toggle-nav" class="button nav-toggle" type="button" aria-controls="sidebar" aria-expanded="false">目录</button>
+      <span id="save-status" class="save-status" role="status">正在载入</span>
+      <button id="retry-save" class="button quiet" type="button" hidden>重试保存</button>
+      <button id="preview" class="button secondary" type="button" disabled>预览</button>
+      <button id="publish" class="button primary" type="button" disabled>发布</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside id="sidebar" aria-label="游记和章节">
+      <div class="sidebar-section">
+        <div class="sidebar-heading">
+          <h2>我的游记</h2>
+          <button id="new-journal" class="button compact" type="button" title="新建游记" disabled>新建</button>
+        </div>
+        <select id="journal-list" aria-label="切换游记" disabled></select>
+      </div>
+      <nav class="sidebar-section chapters-nav" aria-labelledby="chapters-label" hidden>
+        <div class="sidebar-heading">
+          <h2 id="chapters-label">章节目录</h2>
+        </div>
+        <ol id="chapter-list"></ol>
+        <p id="outline-empty" class="outline-empty" hidden>二级标题会出现在这里。</p>
+        <button id="new-chapter" class="button add-chapter" type="button">添加章节</button>
+      </nav>
+      <a class="photo-credits" href="/photos/credits.txt" target="_blank" rel="noopener">示例照片署名</a>
+    </aside>
+
+    <main id="main">
+      <div id="feedback" class="page-width feedback" role="status" hidden></div>
+      <div id="welcome" class="page-width welcome">
+        <h1 id="welcome-title">正在打开工作台</h1>
+        <p id="welcome-detail">正在读取你的游记。</p>
+        <button id="welcome-new" class="button primary" type="button" hidden>新建游记</button>
+        <button id="reload" class="button secondary" type="button" hidden>重新载入</button>
+      </div>
+      <div id="editor" class="page-width" hidden>
+        <div class="story-header">
+          <textarea class="title-field" id="title" aria-label="游记标题" rows="1" placeholder="未命名游记"></textarea>
+          <details id="story-details" class="story-details">
+            <summary>游记信息与封面</summary>
+            <div class="details-content">
+              <div class="metadata">
+                <label>地点<input id="place" type="text" placeholder="添加地点"></label>
+                <label>日期<input id="date" type="date"></label>
+                <label class="intro-label">引言<textarea class="intro-field" id="intro" rows="2" placeholder="写下这趟旅程的引言…"></textarea></label>
+              </div>
+              <section class="cover" aria-label="封面">
+                <div id="cover-media"></div>
+                <div class="cover-actions">
+                  <button id="remove-cover" class="button cover-button" type="button" hidden>移除封面</button>
+                  <button id="pick-cover" class="button cover-button" type="button">添加封面</button>
+                </div>
+              </section>
+            </div>
+          </details>
+        </div>
+        <section class="writing-pane" aria-labelledby="markdown-label">
+          <div class="writing-heading">
+            <h1 id="markdown-label">游记正文</h1>
+            <button id="toggle-source" class="button source-button" type="button" aria-controls="markdown live-editor" aria-pressed="false">Markdown 源码</button>
+          </div>
+          <div class="writing-toolbar" role="group" aria-label="Markdown 格式">
+            <div class="format-actions">
+              <button id="format-heading" class="button format-button" type="button" title="二级标题" aria-label="二级标题"><strong>H2</strong></button>
+              <button id="format-bold" class="button format-button" type="button" title="粗体（Ctrl/⌘ + B）" aria-keyshortcuts="Control+b Meta+b" aria-label="粗体"><strong>B</strong></button>
+              <button id="format-italic" class="button format-button" type="button" title="斜体（Ctrl/⌘ + I）" aria-keyshortcuts="Control+i Meta+i" aria-label="斜体"><em>I</em></button>
+              <button id="format-link" class="button format-button" type="button" title="链接（Ctrl/⌘ + K）" aria-keyshortcuts="Control+k Meta+k" aria-label="链接"></button>
+              <button id="format-list" class="button format-button" type="button" title="无序列表" aria-label="无序列表"></button>
+              <button id="pick-images" class="button format-button" type="button" title="选取图片或直接粘贴">插入图片</button>
+              <button id="format-caption" class="button format-button" type="button" title="先选中正文中的照片" disabled>图注</button>
+            </div>
+          </div>
+          <div id="live-editor" aria-label="游记正文"></div>
+          <textarea id="markdown" hidden aria-labelledby="markdown-label" aria-describedby="markdown-hint" spellcheck="false" placeholder="## 第一章&#10;&#10;写下旅途中的见闻…"></textarea>
+          <div class="writing-footer" id="markdown-hint">在正文中直接写作、排版和粘贴图片。</div>
+        </section>
+      </div>
+      <input id="file-picker" type="file" accept="image/*" hidden>
+    </main>
+  </div>
+</body>
+</html>

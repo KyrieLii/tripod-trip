@@ -1,0 +1,86 @@
+{
+  "id": "annapurna",
+  "title": "走进安纳普尔纳",
+  "place": "尼泊尔 · 喜马拉雅",
+  "date": "2025-10-18",
+  "intro": "沿着石阶走进山里，在云雾散去的清晨，与喜马拉雅群峰相遇。",
+  "cover": {
+    "src": "/photos/annapurna.jpg",
+    "small": "",
+    "width": 1600,
+    "height": 1059,
+    "caption": ""
+  },
+  "chapters": [
+    {
+      "id": "first-light",
+      "title": "山间的第一束光",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "天还没亮，我们就出发了。石阶上的露水沾湿了鞋面，远处的雪峰从深蓝色的天幕里慢慢浮现。等第一束光照到山脊，整条小径都安静了下来。"
+        },
+        {
+          "type": "photo",
+          "photo": {
+            "src": "/photos/annapurna.jpg",
+            "small": "",
+            "width": 1600,
+            "height": 1059,
+            "caption": "安纳普尔纳群峰"
+          }
+        }
+      ]
+    },
+    {
+      "id": "village",
+      "title": "穿过山脚的村落",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "午后走进山腰的村子，我们在石板路旁停下来喝茶。屋顶上的炊烟缓缓升起，脚下的路还在向前延伸。"
+        },
+        {
+          "type": "photo",
+          "photo": {
+            "src": "/photos/village.jpg",
+            "small": "",
+            "width": 1600,
+            "height": 1066,
+            "caption": "山腰村落"
+          }
+        }
+      ]
+    },
+    {
+      "id": "toward-the-peak",
+      "title": "向雪峰再走一程",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "最后一段山路，脚步渐渐慢下来。回头看，来时的村庄已经藏进了云里。"
+        },
+        {
+          "type": "photo",
+          "photo": {
+            "src": "/photos/fishtail.jpg",
+            "small": "",
+            "width": 1600,
+            "height": 1066,
+            "caption": "鱼尾峰"
+          }
+        },
+        {
+          "type": "photo",
+          "photo": {
+            "src": "/photos/trail.jpg",
+            "small": "",
+            "width": 1600,
+            "height": 376,
+            "caption": "徒步途中"
+          }
+        }
+      ]
+    }
+  ]
+}

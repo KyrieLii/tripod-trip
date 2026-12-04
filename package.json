@@ -1,0 +1,22 @@
+{
+  "name": "tripod-trip",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "dev": "pnpm run build && node --watch server.ts",
+    "start": "pnpm run build && node server.ts",
+    "test": "node --test test.mjs",
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@milkdown/kit": "7.23.0",
+    "markdown-it": "^14.3.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
